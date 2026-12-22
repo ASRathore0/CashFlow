@@ -11,9 +11,17 @@ export default function LoginPage() {
   const [mobile, setMobile] = useState('');
   const [otp, setOtp] = useState('');
   const [otpSent, setOtpSent] = useState(false);
+  const [otpMessage, setOtpMessage] = useState('');
   const [demoOtp, setDemoOtp] = useState('');
+  const [resendTimer, setResendTimer] = useState(0);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+
+  React.useEffect(() => {
+    if (resendTimer <= 0) return;
+    const t = setTimeout(() => setResendTimer((s) => s - 1), 1000);
+    return () => clearTimeout(t);
+  }, [resendTimer]);
 
   const handlePasswordLogin = async (e) => {
     e.preventDefault();
@@ -30,6 +38,8 @@ export default function LoginPage() {
 
   const handleRequestOtp = async () => {
     setError('');
+    setOtpMessage('');
+    setDemoOtp('');
     setBusy(true);
     try {
       const data = await api('/api/auth/request-otp', {
@@ -37,9 +47,13 @@ export default function LoginPage() {
         body: { mobile },
       });
       setOtpSent(true);
+      setOtpMessage(data.message || 'OTP sent to your mobile number');
+      setResendTimer(30);
       if (data.demo_otp) {
         setDemoOtp(data.demo_otp);
         setOtp(data.demo_otp);
+      } else {
+        setOtp('');
       }
     } catch (err) {
       setError(err.message);
@@ -229,18 +243,29 @@ export default function LoginPage() {
                   <button
                     type="button"
                     onClick={handleRequestOtp}
-                    disabled={busy || !mobile}
+                    disabled={busy || !mobile || resendTimer > 0}
                     className="btn-secondary whitespace-nowrap"
                   >
-                    Send OTP
+                    {resendTimer > 0 ? `Resend (${resendTimer}s)` : otpSent ? 'Resend OTP' : 'Send OTP'}
                   </button>
                 </div>
+                <p className="text-[11px] text-slate-400 mt-1.5">
+                  Try registered mobile: <code className="text-slate-600 dark:text-slate-300">9876543210</code> (Customer), <code className="text-slate-600 dark:text-slate-300">9876500001</code> (Admin), or <code className="text-slate-600 dark:text-slate-300">9876500002</code> (Staff)
+                </p>
               </div>
               {otpSent && (
                 <>
+                  {otpMessage && !demoOtp && (
+                    <div className="p-3 rounded-xl bg-brand-50 dark:bg-brand-950/50 border border-brand-200 dark:border-brand-800 text-xs text-brand-800 dark:text-brand-200">
+                      {otpMessage}
+                    </div>
+                  )}
                   {demoOtp && (
                     <div className="p-3 rounded-xl bg-brand-50 dark:bg-brand-950/50 border border-brand-200 dark:border-brand-800 text-xs text-brand-800 dark:text-brand-200">
-                      Demo SMS OTP: <strong className="text-sm tracking-widest ml-1">{demoOtp}</strong>
+                      OTP Code: <strong className="text-sm tracking-widest ml-1">{demoOtp}</strong>
+                      <p className="text-[10px] opacity-80 mt-0.5">
+                        Auto-filled for convenience. Add an SMS API key (Fast2SMS / Twilio / MSG91) in Hostinger env vars for real SMS delivery.
+                      </p>
                     </div>
                   )}
                   <div>

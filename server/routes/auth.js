@@ -9,6 +9,7 @@ import {
 } from '../utils/crypto.js';
 import { requireAuth } from '../middleware/auth.js';
 import { logAudit } from '../utils/services.js';
+import { normalizeMobile, sendOtpSms } from '../utils/sms.js';
 
 const router = express.Router();
 
@@ -77,57 +78,89 @@ router.post('/login', (req, res) => {
   res.json({ token, user: sanitizeUser(user) });
 });
 
-router.post('/request-otp', (req, res) => {
-  const { mobile } = req.body || {};
-  const clean = String(mobile || '').trim();
-  if (!clean || clean.length < 8) {
-    return res.status(400).json({ error: 'Valid mobile number is required' });
-  }
-  const user = get('SELECT id, name, role, status FROM users WHERE mobile = ?', [clean]);
-  if (!user) {
-    return res.status(404).json({ error: 'No account found with this mobile number' });
-  }
-  if (user.status !== 'active') {
-    return res.status(403).json({ error: `Account is ${user.status}` });
-  }
-
-  const otp = generateOtp();
-  const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
-  run(
-    `INSERT INTO otp_codes (mobile, code_hash, purpose, expires_at)
-     VALUES (?, ?, 'login', ?)`,
-    [clean, hashOtp(otp), expiresAt]
+function findUserByMobile(rawMobile) {
+  const trimmed = String(rawMobile || '').trim();
+  const norm10 = normalizeMobile(trimmed);
+  return get(
+    `SELECT * FROM users WHERE mobile = ? OR mobile = ?`,
+    [trimmed, norm10]
   );
+}
 
-  // In production this dispatches via SMS/WhatsApp provider; in dev we return demo_otp
-  res.json({
-    message: 'OTP generated and sent to your registered mobile number',
-    expires_in_minutes: 10,
-    demo_otp: process.env.NODE_ENV === 'production' ? undefined : otp,
-  });
+router.post('/request-otp', async (req, res) => {
+  try {
+    const { mobile } = req.body || {};
+    const clean = normalizeMobile(mobile);
+    if (!clean || clean.length < 8) {
+      return res.status(400).json({ error: 'Please enter a valid 10-digit mobile number' });
+    }
+    const user = findUserByMobile(mobile);
+    if (!user) {
+      return res.status(404).json({ error: 'No account found with this mobile number' });
+    }
+    if (user.status !== 'active') {
+      return res.status(403).json({ error: `Account is ${user.status}` });
+    }
+
+    // Invalidate previous unused OTPs for this mobile
+    run('UPDATE otp_codes SET used = 1 WHERE mobile = ? AND used = 0', [user.mobile]);
+
+    const otp = generateOtp();
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+    run(
+      `INSERT INTO otp_codes (mobile, code_hash, purpose, expires_at)
+       VALUES (?, ?, 'login', ?)`,
+      [user.mobile, hashOtp(otp), expiresAt]
+    );
+
+    const smsResult = await sendOtpSms(user.mobile, otp);
+    const allowDemoOtp =
+      !smsResult.sent && process.env.OTP_DEMO_MODE !== 'false';
+
+    if (!smsResult.sent && !allowDemoOtp) {
+      return res.status(503).json({
+        error: 'SMS gateway is not configured. Please sign in with password or contact administrator.',
+      });
+    }
+
+    res.json({
+      message: smsResult.sent
+        ? `OTP sent via ${smsResult.provider.toUpperCase()} to your mobile number`
+        : 'Demo OTP generated (configure an SMS API key in env vars for live SMS)',
+      provider: smsResult.provider,
+      sent_via_sms: smsResult.sent,
+      expires_in_minutes: 10,
+      demo_otp: allowDemoOtp ? otp : undefined,
+    });
+  } catch (err) {
+    console.error('OTP request failed:', err);
+    res.status(500).json({ error: err.message || 'Could not send OTP. Please try again.' });
+  }
 });
 
 router.post('/verify-otp', (req, res) => {
   const { mobile, otp } = req.body || {};
-  const clean = String(mobile || '').trim();
   const code = String(otp || '').trim();
-  if (!clean || !code) {
+  if (!mobile || !code) {
     return res.status(400).json({ error: 'Mobile number and OTP are required' });
+  }
+  const user = findUserByMobile(mobile);
+  if (!user) {
+    return res.status(404).json({ error: 'Account not found for this mobile number' });
   }
   const row = get(
     `SELECT * FROM otp_codes WHERE mobile = ? AND used = 0 ORDER BY id DESC LIMIT 1`,
-    [clean]
+    [user.mobile]
   );
   if (!row || new Date(row.expires_at).getTime() < Date.now()) {
-    return res.status(401).json({ error: 'OTP expired or not requested' });
+    return res.status(401).json({ error: 'OTP expired or not requested. Please resend OTP.' });
   }
   if (row.code_hash !== hashOtp(code)) {
     return res.status(401).json({ error: 'Invalid OTP code' });
   }
   run('UPDATE otp_codes SET used = 1 WHERE id = ?', [row.id]);
 
-  const user = get('SELECT * FROM users WHERE mobile = ?', [clean]);
-  if (!user || user.status !== 'active') {
+  if (user.status !== 'active') {
     return res.status(403).json({ error: 'Account unavailable' });
   }
   run(`UPDATE users SET last_login_at = datetime('now') WHERE id = ?`, [user.id]);
