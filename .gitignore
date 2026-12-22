@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+
+# Environment & secrets
+.env
+.env.local
+.env.production
+
+# Local database & user uploads
+storage/cashflow.db
+storage/cashflow.db-shm
+storage/cashflow.db-wal
+storage/uploads/*
+!storage/uploads/.gitkeep
+
+# Build output (optional — rebuild on host via npm run build)
+dist/
+
+# Logs & OS files
+npm-debug.log*
+*.log
+.DS_Store
+Thumbs.db
