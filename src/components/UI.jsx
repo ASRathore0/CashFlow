@@ -41,23 +41,27 @@ export function KpiCard({ title, value, subtitle, icon: Icon, tone = 'brand' }) 
     slate: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
   };
   return (
-    <div className="card p-5 flex items-start justify-between gap-3">
-      <div className="min-w-0">
-        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 truncate">
+    <div className="card p-3.5 sm:p-5 flex flex-col gap-2 min-w-0">
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-[11px] sm:text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 leading-tight min-w-0">
           {title}
         </p>
-        <p className="text-2xl font-bold text-slate-900 dark:text-white mt-1.5 tracking-tight">
+        {Icon && (
+          <div className={`p-1.5 sm:p-2 rounded-lg sm:rounded-xl shrink-0 ${tones[tone] || tones.brand}`}>
+            <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
+          </div>
+        )}
+      </div>
+      <div className="min-w-0">
+        <p className="text-lg sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight leading-tight tabular-nums break-words">
           {value}
         </p>
         {subtitle && (
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 truncate">{subtitle}</p>
+          <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-1 leading-snug">
+            {subtitle}
+          </p>
         )}
       </div>
-      {Icon && (
-        <div className={`p-2.5 rounded-xl shrink-0 ${tones[tone] || tones.brand}`}>
-          <Icon className="w-5 h-5" />
-        </div>
-      )}
     </div>
   );
 }
