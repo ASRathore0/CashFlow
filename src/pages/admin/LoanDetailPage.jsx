@@ -20,6 +20,7 @@ import {
 } from '../../utils/exportDocs.js';
 import { KpiCard, LoadingSpinner, PageHeader, StatusBadge } from '../../components/UI.jsx';
 import RecordRepaymentModal from '../../components/RecordRepaymentModal.jsx';
+import PayNowModal from '../../components/PayNowModal.jsx';
 
 export default function LoanDetailPage() {
   const { id } = useParams();
@@ -27,6 +28,7 @@ export default function LoanDetailPage() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [repayOpen, setRepayOpen] = useState(false);
+  const [payNowOpen, setPayNowOpen] = useState(false);
   const [tab, setTab] = useState('schedule');
 
   const load = useCallback(async () => {
@@ -111,6 +113,11 @@ export default function LoanDetailPage() {
                 className="btn-secondary"
               >
                 <Award className="w-4 h-4" /> Closure Cert
+              </button>
+            )}
+            {user?.role === 'customer' && canPay && (
+              <button onClick={() => setPayNowOpen(true)} className="btn-primary">
+                <IndianRupee className="w-4 h-4" /> Pay Now
               </button>
             )}
             {user?.role !== 'customer' && canPay && (
@@ -304,6 +311,12 @@ export default function LoanDetailPage() {
       <RecordRepaymentModal
         open={repayOpen}
         onClose={() => setRepayOpen(false)}
+        loan={loan}
+        onSuccess={load}
+      />
+      <PayNowModal
+        open={payNowOpen}
+        onClose={() => setPayNowOpen(false)}
         loan={loan}
         onSuccess={load}
       />

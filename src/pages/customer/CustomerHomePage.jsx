@@ -6,16 +6,24 @@ import { useAuth } from '../../context/AuthContext.jsx';
 import { formatCurrency, formatDate, titleCase } from '../../utils/format.js';
 import { exportReceiptPDF } from '../../utils/exportDocs.js';
 import { KpiCard, LoadingSpinner, StatusBadge } from '../../components/UI.jsx';
+import PayNowModal from '../../components/PayNowModal.jsx';
 
 export default function CustomerHomePage() {
   const { user, enterprise } = useAuth();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [payLoan, setPayLoan] = useState(null);
+  const [payAmt, setPayAmt] = useState(null);
 
-  useEffect(() => {
+  const load = () => {
+    setLoading(true);
     api('/api/dashboard/customer')
       .then(setData)
       .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    load();
   }, []);
 
   if (loading) return <LoadingSpinner />;
@@ -39,14 +47,29 @@ export default function CustomerHomePage() {
             </p>
           </div>
           {next_due && (
-            <div className="rounded-xl bg-white/10 border border-white/15 px-4 py-3 backdrop-blur-sm">
-              <p className="text-[11px] text-emerald-200 font-semibold uppercase">Next Repayment Due</p>
-              <p className="text-lg font-bold mt-0.5">
-                {formatCurrency(next_due.total_due - next_due.paid_amount)}
-              </p>
-              <p className="text-xs text-emerald-100/80">
-                {formatDate(next_due.due_date)} • {next_due.loan_ref}
-              </p>
+            <div className="rounded-xl bg-white/10 border border-white/15 px-4 py-3 backdrop-blur-sm flex items-center justify-between gap-4">
+              <div>
+                <p className="text-[11px] text-emerald-200 font-semibold uppercase">Next Repayment Due</p>
+                <p className="text-lg font-bold mt-0.5">
+                  {formatCurrency(next_due.total_due - next_due.paid_amount)}
+                </p>
+                <p className="text-xs text-emerald-100/80">
+                  {formatDate(next_due.due_date)} • {next_due.loan_ref}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = loans.find((l) => l.id === next_due.loan_id);
+                  if (target) {
+                    setPayAmt(next_due.total_due - next_due.paid_amount);
+                    setPayLoan(target);
+                  }
+                }}
+                className="px-4 py-2 rounded-xl bg-white text-brand-700 font-bold text-xs shadow hover:bg-emerald-50 transition shrink-0"
+              >
+                Pay Now
+              </button>
             </div>
           )}
         </div>
@@ -147,6 +170,14 @@ export default function CustomerHomePage() {
           )}
         </div>
       </div>
+
+      <PayNowModal
+        open={!!payLoan}
+        onClose={() => setPayLoan(null)}
+        loan={payLoan}
+        initialAmount={payAmt}
+        onSuccess={load}
+      />
     </div>
   );
 }

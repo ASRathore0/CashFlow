@@ -1,5 +1,6 @@
 import express from 'express';
-import { all, get, run, transaction } from '../db/index.js';
+import crypto from 'node:crypto';
+import { all, get, run, transaction, getSetting } from '../db/index.js';
 import { requireAuth, requireRoles } from '../middleware/auth.js';
 import { allocatePayment, round2 } from '../utils/interest.js';
 import {
@@ -258,6 +259,241 @@ router.post('/requests/:id/review', requireAuth, requireRoles('admin', 'staff'),
   });
 
   res.json(get('SELECT * FROM payment_requests WHERE id = ?', [id]));
+});
+
+// ---- Customer Self-Repayment (Online Checkout + Razorpay-Ready) ----
+function hasRazorpay() {
+  return Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET);
+}
+
+router.get('/payment-config', requireAuth, (req, res) => {
+  const ent = getSetting('enterprise', {});
+  res.json({
+    razorpay_enabled: hasRazorpay(),
+    razorpay_key_id: hasRazorpay() ? process.env.RAZORPAY_KEY_ID : null,
+    upi_id: process.env.UPI_ID || 'cashflow@upi',
+    payee_name: ent.name || 'CashFlow',
+    demo_instant_pay: !hasRazorpay(),
+  });
+});
+
+router.post('/self-pay/initiate', requireAuth, requireRoles('customer'), async (req, res) => {
+  try {
+    const { loan_id, amount } = req.body || {};
+    const loan = get('SELECT * FROM loans WHERE id = ? AND customer_id = ?', [
+      Number(loan_id),
+      req.user.customer_id,
+    ]);
+    if (!loan) return res.status(404).json({ error: 'Loan not found' });
+    if (!['active', 'partially_paid', 'overdue'].includes(loan.status)) {
+      return res.status(400).json({ error: `This loan is ${loan.status} and cannot accept payments.` });
+    }
+    const amt = round2(Number(amount));
+    if (!amt || amt <= 0) return res.status(400).json({ error: 'Enter a valid amount greater than ₹0' });
+    if (amt > round2(loan.total_outstanding) + 0.05) {
+      return res.status(400).json({
+        error: `Amount exceeds your remaining balance of ₹${round2(loan.total_outstanding).toLocaleString('en-IN')}.`,
+      });
+    }
+
+    const alloc = allocatePayment(loan, amt, amt >= round2(loan.total_outstanding) - 0.05 ? 'full_settlement' : 'partial_repayment');
+
+    if (hasRazorpay()) {
+      const auth = Buffer.from(
+        `${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`
+      ).toString('base64');
+      const rzpRes = await fetch('https://api.razorpay.com/v1/orders', {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${auth}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          amount: Math.round(amt * 100),
+          currency: 'INR',
+          receipt: `${loan.loan_ref}-${Date.now()}`,
+          notes: { loan_id: String(loan.id), customer_id: String(req.user.customer_id) },
+        }),
+      });
+      const order = await rzpRes.json().catch(() => ({}));
+      if (!rzpRes.ok || !order.id) {
+        throw new Error(order.error?.description || 'Failed to create Razorpay order');
+      }
+      return res.json({
+        mode: 'razorpay',
+        order_id: order.id,
+        amount: amt,
+        amount_paise: order.amount,
+        currency: 'INR',
+        key_id: process.env.RAZORPAY_KEY_ID,
+        allocation: alloc,
+      });
+    }
+
+    const orderId = `CFPAY-${loan.id}-${Date.now()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+    return res.json({
+      mode: 'instant',
+      order_id: orderId,
+      amount: amt,
+      currency: 'INR',
+      allocation: alloc,
+    });
+  } catch (err) {
+    console.error('Self-pay initiate error:', err);
+    res.status(500).json({ error: err.message || 'Could not initiate payment' });
+  }
+});
+
+router.post('/self-pay/verify', requireAuth, requireRoles('customer'), (req, res) => {
+  const {
+    loan_id,
+    amount,
+    payment_method = 'upi',
+    order_id,
+    payment_id,
+    signature,
+    upi_vpa = '',
+    mode = 'instant',
+  } = req.body || {};
+
+  const loan = get(
+    `SELECT l.*, c.full_name AS customer_name, c.customer_code, c.mobile AS customer_mobile
+     FROM loans l JOIN customers c ON c.id = l.customer_id
+     WHERE l.id = ? AND l.customer_id = ?`,
+    [Number(loan_id), req.user.customer_id]
+  );
+  if (!loan) return res.status(404).json({ error: 'Loan not found' });
+  if (!['active', 'partially_paid', 'overdue'].includes(loan.status)) {
+    return res.status(400).json({ error: `Loan is already ${loan.status}` });
+  }
+
+  const amt = round2(Number(amount));
+  if (!amt || amt <= 0) return res.status(400).json({ error: 'Invalid payment amount' });
+  if (amt > round2(loan.total_outstanding) + 0.05) {
+    return res.status(400).json({ error: 'Amount exceeds remaining loan balance' });
+  }
+
+  if (mode === 'razorpay' || hasRazorpay()) {
+    if (!order_id || !payment_id || !signature) {
+      return res.status(400).json({ error: 'Missing Razorpay payment signature' });
+    }
+    const expected = crypto
+      .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET)
+      .update(`${order_id}|${payment_id}`)
+      .digest('hex');
+    if (expected !== signature) {
+      return res.status(400).json({ error: 'Payment signature verification failed' });
+    }
+  }
+
+  const idempotencyKey = payment_id || order_id || `selfpay-${loan.id}-${Date.now()}`;
+  const existing = get('SELECT * FROM transactions WHERE idempotency_key = ?', [idempotencyKey]);
+  if (existing) {
+    return res.json({
+      transaction: {
+        ...existing,
+        customer_name: loan.customer_name,
+        customer_code: loan.customer_code,
+        customer_mobile: loan.customer_mobile,
+        loan_ref: loan.loan_ref,
+        total_outstanding: loan.total_outstanding,
+      },
+      loan,
+      duplicate: true,
+    });
+  }
+
+  const txnType = amt >= round2(loan.total_outstanding) - 0.05 ? 'full_settlement' : 'partial_repayment';
+  const alloc = allocatePayment(loan, amt, txnType);
+  const txnCode = generateTxnCode();
+  const safeMethod = ['cash', 'upi', 'bank_transfer', 'other'].includes(payment_method)
+    ? payment_method
+    : 'upi';
+  const refNo = payment_id || order_id || `ONLINE-${Date.now()}`;
+  const desc = upi_vpa
+    ? `Self-repayment via ${safeMethod.toUpperCase()} (${upi_vpa})`
+    : `Online self-repayment via ${safeMethod.toUpperCase()}`;
+
+  const { createdTxn, updatedLoan } = transaction(() => {
+    const tRes = run(
+      `INSERT INTO transactions (
+        txn_code, customer_id, loan_id, txn_date, amount,
+        principal_component, interest_component, fee_component,
+        txn_type, payment_method, status, reference_no, idempotency_key,
+        recorded_by, description
+      ) VALUES (?, ?, ?, datetime('now'), ?, ?, ?, ?, ?, ?, 'completed', ?, ?, ?, ?)`,
+      [
+        txnCode,
+        req.user.customer_id,
+        loan.id,
+        amt,
+        alloc.principal,
+        alloc.interest,
+        alloc.fee,
+        txnType,
+        safeMethod,
+        refNo,
+        idempotencyKey,
+        req.user.id,
+        desc,
+      ]
+    );
+    const updated = recalcLoanBalancesFromLedger(loan.id);
+    const created = get('SELECT * FROM transactions WHERE id = ?', [Number(tRes.lastInsertRowid)]);
+    return { createdTxn: created, updatedLoan: updated };
+  });
+
+  logAudit({
+    req,
+    action: 'SELF_PAYMENT_COMPLETED',
+    entityType: 'transaction',
+    entityId: createdTxn.id,
+    details: {
+      txn_code: txnCode,
+      loan_ref: loan.loan_ref,
+      amount: amt,
+      method: safeMethod,
+      ref: refNo,
+    },
+  });
+
+  sendNotification({
+    userId: req.user.id,
+    customerId: req.user.customer_id,
+    loanId: loan.id,
+    title: updatedLoan.status === 'completed' ? 'Loan Fully Settled!' : 'Payment Successful',
+    message:
+      updatedLoan.status === 'completed'
+        ? `Your payment of ₹${amt.toLocaleString('en-IN')} (${txnCode}) settled loan ${loan.loan_ref}. Congratulations!`
+        : `Your payment of ₹${amt.toLocaleString('en-IN')} (${txnCode}) for ${loan.loan_ref} is confirmed. Remaining: ₹${updatedLoan.total_outstanding.toLocaleString('en-IN')}.`,
+    type: updatedLoan.status === 'completed' ? 'loan_completed' : 'payment_received',
+    channels: ['in_app'],
+  });
+
+  const admins = all(`SELECT id FROM users WHERE role = 'admin' AND status = 'active'`);
+  for (const a of admins) {
+    sendNotification({
+      userId: a.id,
+      customerId: req.user.customer_id,
+      loanId: loan.id,
+      title: 'Online Repayment Received',
+      message: `${loan.customer_name} paid ₹${amt.toLocaleString('en-IN')} online for ${loan.loan_ref} (${txnCode}).`,
+      type: 'payment_received',
+      channels: ['in_app'],
+    });
+  }
+
+  res.status(201).json({
+    transaction: {
+      ...createdTxn,
+      customer_name: loan.customer_name,
+      customer_code: loan.customer_code,
+      customer_mobile: loan.customer_mobile,
+      loan_ref: loan.loan_ref,
+      total_outstanding: updatedLoan.total_outstanding,
+    },
+    loan: updatedLoan,
+  });
 });
 
 export default router;
