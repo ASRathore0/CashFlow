@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { titleCase } from '../utils/format.js';
 
@@ -62,11 +63,20 @@ export function KpiCard({ title, value, subtitle, icon: Icon, tone = 'brand' }) 
 }
 
 export function Modal({ open, onClose, title, children, maxWidth = 'max-w-xl' }) {
+  useEffect(() => {
+    if (!open) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [open]);
+
   if (!open) return null;
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+  return createPortal(
+    <div className="fixed inset-0 !m-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
       <div className={`card w-full ${maxWidth} max-h-[90vh] flex flex-col shadow-2xl`}>
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-slate-800">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-slate-800 shrink-0">
           <h3 className="text-lg font-bold text-slate-900 dark:text-white">{title}</h3>
           <button
             onClick={onClose}
@@ -77,7 +87,8 @@ export function Modal({ open, onClose, title, children, maxWidth = 'max-w-xl' })
         </div>
         <div className="p-5 overflow-y-auto">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
