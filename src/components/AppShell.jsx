@@ -27,7 +27,7 @@ import { api } from '../utils/api.js';
 import { formatDateTime } from '../utils/format.js';
 
 export default function AppShell({ children }) {
-  const { user, enterprise, dark, toggleDark, logout } = useAuth();
+  const { user, dark, toggleDark, logout } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
@@ -83,18 +83,13 @@ export default function AppShell({ children }) {
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-navy-950 flex flex-col pb-20 lg:pb-6">
         <header className="sticky top-0 z-30 h-16 bg-white/90 dark:bg-navy-900/90 backdrop-blur border-b border-slate-200 dark:border-slate-800 px-4 lg:px-8 flex items-center justify-between">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-brand-600 text-white flex items-center justify-center shrink-0">
               <ShieldCheck className="w-5 h-5" />
             </div>
-            <div>
-              <p className="font-bold text-sm text-slate-900 dark:text-white leading-none">
-                {enterprise?.name || 'CashFlow'}
-              </p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                Customer Portal
-              </p>
-            </div>
+            <p className="font-extrabold text-base text-slate-900 dark:text-white tracking-tight leading-none">
+              CashFlow
+            </p>
           </div>
 
           <nav className="hidden lg:flex items-center gap-1">
@@ -186,8 +181,8 @@ export default function AppShell({ children }) {
             <ShieldCheck className="w-5 h-5" />
           </div>
           <div className="min-w-0">
-            <p className="font-bold text-sm text-slate-900 dark:text-white truncate">
-              {enterprise?.name || 'CashFlow'}
+            <p className="font-extrabold text-base text-slate-900 dark:text-white tracking-tight truncate">
+              CashFlow
             </p>
             <p className="text-[11px] text-brand-600 dark:text-brand-400 font-semibold uppercase">
               {user?.role} Panel
