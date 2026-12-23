@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import 'dotenv/config';
 
 import { seedIfEmpty } from './db/seed.js';
+import { getSetting, setSetting } from './db/index.js';
 import { refreshAllOverdueStatuses } from './utils/services.js';
 import authRoutes from './routes/auth.js';
 import dashboardRoutes from './routes/dashboard.js';
@@ -23,6 +24,20 @@ const DIST_DIR = path.resolve(__dirname, '../dist');
 seedIfEmpty();
 refreshAllOverdueStatuses();
 
+// Normalize legacy default brand name to "CashFlow"
+const ent = getSetting('enterprise', null);
+if (ent && ent.name === 'CashFlow FinServe Pvt. Ltd.') {
+  setSetting('enterprise', {
+    ...ent,
+    name: 'CashFlow',
+    email: ent.email === 'support@cashflowfinserve.in' ? 'support@cashflow.in' : ent.email,
+    authorized_signatory:
+      ent.authorized_signatory === 'Authorized Signatory — CashFlow FinServe'
+        ? 'Authorized Signatory — CashFlow'
+        : ent.authorized_signatory,
+  });
+}
+
 const app = express();
 const PORT = Number(process.env.PORT) || 5000;
 
@@ -31,7 +46,7 @@ app.use(express.json({ limit: '4mb' }));
 app.use(express.urlencoded({ extended: true }));
 
 app.get('/api/health', (_, res) => {
-  res.json({ status: 'ok', app: 'CashFlow LMS', timestamp: new Date().toISOString() });
+  res.json({ status: 'ok', app: 'CashFlow', timestamp: new Date().toISOString() });
 });
 
 app.use('/api/auth', authRoutes);
@@ -60,5 +75,5 @@ app.use((err, req, res, next) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`CashFlow LMS API running on http://localhost:${PORT}`);
+  console.log(`CashFlow API running on http://localhost:${PORT}`);
 });

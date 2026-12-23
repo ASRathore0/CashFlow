@@ -6,7 +6,7 @@ const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [enterprise, setEnterprise] = useState({
-    name: 'CashFlow FinServe Pvt. Ltd.',
+    name: 'CashFlow',
     currency_symbol: '₹',
   });
   const [loading, setLoading] = useState(true);

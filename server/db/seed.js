@@ -17,16 +17,16 @@ export function seedIfEmpty() {
 
   // Settings
   setSetting('enterprise', {
-    name: 'CashFlow FinServe Pvt. Ltd.',
+    name: 'CashFlow',
     tagline: 'Trusted Micro-Lending & Financial Services',
     phone: '+91 98765 43210',
-    email: 'support@cashflowfinserve.in',
+    email: 'support@cashflow.in',
     address: '2nd Floor, MG Road Plaza, Bengaluru, Karnataka 560001',
     gstin: '29AABCC1234F1Z5',
     currency: 'INR',
     currency_symbol: '₹',
     receipt_footer: 'This is a computer-generated receipt and requires no physical signature unless stated.',
-    authorized_signatory: 'Authorized Signatory — CashFlow FinServe',
+    authorized_signatory: 'Authorized Signatory — CashFlow',
     default_terms:
       '1. Repayment must be made on or before the agreed due date.\n2. Late payments may attract additional charges as per enterprise policy.\n3. Pre-closure is allowed upon full settlement of outstanding principal, accrued interest, and applicable fees.',
     logo_url: '',

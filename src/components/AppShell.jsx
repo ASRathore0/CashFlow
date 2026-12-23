@@ -89,7 +89,7 @@ export default function AppShell({ children }) {
             </div>
             <div>
               <p className="font-bold text-sm text-slate-900 dark:text-white leading-none">
-                {enterprise?.name || 'CashFlow FinServe'}
+                {enterprise?.name || 'CashFlow'}
               </p>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                 Customer Portal

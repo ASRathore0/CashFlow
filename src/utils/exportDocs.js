@@ -9,7 +9,7 @@ function money(val) {
 }
 
 function addBrandHeader(doc, enterprise, docTitle, refText) {
-  const name = enterprise?.name || 'CashFlow FinServe Pvt. Ltd.';
+  const name = enterprise?.name || 'CashFlow';
   doc.setFillColor(18, 134, 102);
   doc.rect(0, 0, doc.internal.pageSize.getWidth(), 28, 'F');
   doc.setTextColor(255, 255, 255);
@@ -46,7 +46,7 @@ function addFooterSignature(doc, enterprise, startY) {
   });
   doc.setFontSize(7.5);
   doc.text(
-    enterprise?.receipt_footer || 'Computer-generated document from CashFlow LMS.',
+    enterprise?.receipt_footer || 'Computer-generated document from CashFlow.',
     105,
     284,
     { align: 'center' }
