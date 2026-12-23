@@ -330,18 +330,18 @@ export default function AppShell({ children }) {
 function NotifDropdown({ notifications, onMarkAll, onClose }) {
   return (
     <>
-      <div className="fixed inset-0 z-30" onClick={onClose} />
-      <div className="absolute right-0 mt-2 w-80 sm:w-96 card shadow-2xl z-40 overflow-hidden">
-        <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+      <div className="fixed inset-0 z-30 bg-slate-900/20 sm:bg-transparent" onClick={onClose} />
+      <div className="fixed inset-x-3 top-[4.25rem] sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-96 card shadow-2xl z-40 overflow-hidden">
+        <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
           <span className="text-sm font-bold text-slate-900 dark:text-white">Notifications</span>
           <button
             onClick={onMarkAll}
-            className="text-xs font-semibold text-brand-600 hover:underline flex items-center gap-1"
+            className="text-xs font-semibold text-brand-600 hover:underline flex items-center gap-1 whitespace-nowrap"
           >
             <CheckCheck className="w-3.5 h-3.5" /> Mark all read
           </button>
         </div>
-        <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+        <div className="max-h-[65vh] sm:max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
           {notifications.length === 0 ? (
             <p className="p-6 text-center text-xs text-slate-500">No notifications yet.</p>
           ) : (

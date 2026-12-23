@@ -148,8 +148,8 @@ router.get('/notifications', requireAuth, (req, res) => {
   const rows =
     req.user.role === 'customer'
       ? all(
-          `SELECT * FROM notifications WHERE user_id = ? OR customer_id = ? ORDER BY id DESC LIMIT 40`,
-          [req.user.id, req.user.customer_id]
+          `SELECT * FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT 40`,
+          [req.user.id]
         )
       : all(`SELECT * FROM notifications ORDER BY id DESC LIMIT 60`);
   res.json(rows);
@@ -162,10 +162,7 @@ router.post('/notifications/:id/read', requireAuth, (req, res) => {
 
 router.post('/notifications/read-all', requireAuth, (req, res) => {
   if (req.user.role === 'customer') {
-    run('UPDATE notifications SET is_read = 1 WHERE user_id = ? OR customer_id = ?', [
-      req.user.id,
-      req.user.customer_id,
-    ]);
+    run('UPDATE notifications SET is_read = 1 WHERE user_id = ?', [req.user.id]);
   } else {
     run('UPDATE notifications SET is_read = 1');
   }
